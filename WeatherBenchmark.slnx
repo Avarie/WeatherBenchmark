@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="WeatherBenchmark.csproj" />
+  <Project Path="WeatherBenchmark.Tests/WeatherBenchmark.Tests.csproj" />
+</Solution>

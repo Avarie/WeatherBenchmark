@@ -1,0 +1,48 @@
+@model LocationInput
+@{
+    var isNew = Model.Id == 0;
+    ViewData["Title"] = isNew ? "Add location" : $"Edit {Model.Name}";
+}
+
+<div class="form-page form-page--wide">
+    <h1>@ViewData["Title"]</h1>
+    @* The fields are checked on the server only (LocationInput, AdminController.SaveLocation). *@
+    <form method="post" asp-action="SaveLocation">
+        <input type="hidden" asp-for="Id" />
+        <div asp-validation-summary="ModelOnly" class="notice notice--error" role="alert"></div>
+
+        <div class="field">
+            <label asp-for="Name"></label>
+            @* Plain input: asp-for would add maxlength from [MaxLength], a browser check. *@
+            <input id="Name" name="Name" value="@Model.Name" class="input" />
+            <span asp-validation-for="Name"></span>
+        </div>
+        <div class="field-row">
+            <div class="field">
+                <label asp-for="Latitude"></label>
+                <input asp-for="Latitude" class="input" type="text" inputmode="decimal" />
+                <span asp-validation-for="Latitude"></span>
+            </div>
+            <div class="field">
+                <label asp-for="Longitude"></label>
+                <input asp-for="Longitude" class="input" type="text" inputmode="decimal" />
+                <span asp-validation-for="Longitude"></span>
+            </div>
+        </div>
+        <div class="field">
+            <label asp-for="TimeZoneId"></label>
+            <input id="TimeZoneId" name="TimeZoneId" value="@Model.TimeZoneId" class="input" placeholder="Europe/Kyiv" />
+            <span asp-validation-for="TimeZoneId"></span>
+            <div class="hint">Times on the front page are shown in this zone. Weather is always stored in UTC.</div>
+        </div>
+        <div class="field check">
+            <input asp-for="IsActive" />
+            <label asp-for="IsActive"></label>
+        </div>
+
+        <div class="cluster">
+            <button type="submit" class="button button--primary">Save</button>
+            <a asp-action="Index" class="button button--link">Cancel</a>
+        </div>
+    </form>
+</div>

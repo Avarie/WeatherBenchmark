@@ -1,0 +1,16 @@
+{
+  // TypeScript for the pages: Scripts/*.ts is compiled on build (Microsoft.TypeScript.MSBuild)
+  // into wwwroot/js/*.js, which the views load as ES modules (<script type="module">).
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "lib": [ "ES2022", "DOM", "DOM.Iterable" ],
+    "strict": true,
+    "noEmitOnError": true,
+    "sourceMap": true,
+    "rootDir": "Scripts",
+    "outDir": "wwwroot/js",
+    "skipLibCheck": true
+  },
+  "include": [ "Scripts/**/*.ts" ]
+}

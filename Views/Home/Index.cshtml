@@ -1,0 +1,133 @@
+﻿@using System.Globalization
+@using System.Text.Json
+@model HomeViewModel
+@{
+    ViewData["Title"] = Model.Location?.Name ?? "Weather";
+    var inv = CultureInfo.InvariantCulture;
+}
+
+@if (Model.Location is null)
+{
+    <h1>Weather</h1>
+    <p class="muted">No active location yet.</p>
+    return;
+}
+
+@* In the page header (see _Layout), on the right: the location picker, when there are several locations. *@
+@section Header {
+    @if (Model.Locations.Count > 1)
+    {
+        <form method="get" class="cluster">
+            <label for="locationId" class="visually-hidden">Location</label>
+            @* Picking a location reloads the page for it (site.js: data-submit-on-change). *@
+            <select id="locationId" name="locationId" class="input input--sm input--auto" data-submit-on-change>
+                @foreach (var l in Model.Locations)
+                {
+                    <option value="@l.Id" selected="@(l.Id == Model.Location.Id)">@l.Name</option>
+                }
+            </select>
+            @* Only for browsers with JavaScript turned off. *@
+            <noscript><button type="submit" class="button button--sm">Show</button></noscript>
+        </form>
+    }
+}
+
+@* Not shown, but keeps a page heading for screen readers. *@
+<h1 class="visually-hidden">@Model.Location.Name</h1>
+
+<section class="section" aria-labelledby="current-heading">
+    <h2 id="current-heading">Current weather</h2>
+    @if (Model.Current.Count == 0)
+    {
+        <p class="muted">No readings yet. Current conditions are collected every hour.</p>
+    }
+    else
+    {
+        <div class="card-grid">
+            @foreach (var reading in Model.Current)
+            {
+                var r = reading.Record;
+                <div class="viz-card">
+                    <div class="viz-source">
+                        <span class="viz-key" style="--key: var(--series-@reading.ColorSlot)"></span>
+                        <span>@reading.Title</span>
+                    </div>
+                    <div class="viz-hero">@DisplayFormat.Number(r.TemperatureC)<span class="viz-unit">°C</span></div>
+                    <dl class="viz-facts">
+                        @if (!string.IsNullOrEmpty(r.ConditionText))
+                        {
+                            <dt>Conditions</dt>
+                            <dd>@r.ConditionText</dd>
+                        }
+                        <dt>Humidity</dt>
+                        <dd>@(r.HumidityPercent is { } h ? $"{h} %" : "—")</dd>
+                        <dt>Wind</dt>
+                        <dd>
+                            @DisplayFormat.Number(r.WindSpeedMs) m/s
+                            @if (r.WindDirectionDeg is { } dir)
+                            {
+                                <span class="muted">from @DisplayFormat.Compass(dir) (@dir°)</span>
+                            }
+                        </dd>
+                        <dt>Precipitation</dt>
+                        <dd>
+                            @DisplayFormat.Number(r.PrecipitationMm) mm
+                            @* IntervalHours 0: a 15-minute value (Open-Meteo); 1: the hour starting at the time below (MET Norway). *@
+                            <span class="muted">(@(r.IntervalHours == 0 ? "last 15 min" : "this hour"))</span>
+                        </dd>
+                        @if (r.CloudCoverPercent is { } clouds)
+                        {
+                            <dt>Cloud cover</dt>
+                            <dd>@clouds %</dd>
+                        }
+                        @if (r.PressureHpa is { } pressure)
+                        {
+                            <dt>Pressure</dt>
+                            <dd>@pressure.ToString("0", inv) hPa</dd>
+                        }
+                    </dl>
+                    <div class="muted small">Valid at @DisplayFormat.LocalTime(r.TargetTimeUtc, Model.TimeZone)</div>
+                </div>
+            }
+        </div>
+    }
+</section>
+
+<section class="section" aria-labelledby="forecast-heading">
+    <h2 id="forecast-heading">Hourly forecast</h2>
+    @if (Model.Forecast.Series.Count == 0)
+    {
+        <p class="muted">No forecast yet. Forecasts are collected every day at 09:00 UTC.</p>
+    }
+    else
+    {
+        <div class="toggle-group" role="radiogroup" aria-label="Measure">
+            <input type="radio" name="metric" id="metric-temperature" value="temperature" checked>
+            <label for="metric-temperature">Temperature</label>
+            <input type="radio" name="metric" id="metric-precipitation" value="precipitation">
+            <label for="metric-precipitation">Precipitation</label>
+            <input type="radio" name="metric" id="metric-wind" value="wind">
+            <label for="metric-wind">Wind</label>
+            <input type="radio" name="metric" id="metric-humidity" value="humidity">
+            <label for="metric-humidity">Humidity</label>
+        </div>
+
+        <div class="viz-card">
+            <ul class="viz-legend" id="forecast-legend" aria-label="Sources"></ul>
+            <div class="viz-chart" id="forecast-chart"></div>
+            <div class="viz-note" id="forecast-note"></div>
+            <details class="viz-details">
+                <summary>Show as table</summary>
+                <div class="viz-table-wrap">
+                    <table class="data-table viz-table" id="forecast-table"></table>
+                </div>
+            </details>
+        </div>
+
+        <script type="application/json" id="forecast-data">@Html.Raw(JsonSerializer.Serialize(Model.Forecast, JsonSerializerOptions.Web))</script>
+    }
+</section>
+
+@section Scripts {
+    <script type="module" src="~/js/forecast-chart.js" asp-append-version="true"></script>
+}

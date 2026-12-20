@@ -424,3 +424,10 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+/.claude/*
+
+# Compiled from Scripts/*.ts on build (Microsoft.TypeScript.MSBuild, see tsconfig.json)
+/wwwroot/js/*.js
+/wwwroot/js/*.js.map
+/.mcp.json

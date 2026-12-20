@@ -1,0 +1,44 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - WeatherBenchmark</title>
+    <script type="importmap"></script>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    <header class="site-header">
+        <a class="site-header__brand" asp-area="" asp-controller="Home" asp-action="Index">WeatherBenchmark</a>
+        @* Page-specific header content, e.g. the front page's location picker. *@
+        @if (IsSectionDefined("Header"))
+        {
+            <div class="site-header__slot">
+                @await RenderSectionAsync("Header")
+            </div>
+        }
+        @* No menu for visitors (the admin area is reached by its address, /Admin, only).
+           The signed-in admin gets Admin and Sign out. *@
+        @if (User.Identity?.IsAuthenticated == true)
+        {
+            <nav class="site-header__nav" aria-label="Admin">
+                <a asp-area="" asp-controller="Admin" asp-action="Index">Admin</a>
+                <form method="post" asp-area="" asp-controller="Account" asp-action="Logout">
+                    <button type="submit" class="link-button">Sign out (@User.Identity.Name)</button>
+                </form>
+            </nav>
+        }
+    </header>
+
+    <main class="page">
+        @RenderBody()
+    </main>
+
+    <footer class="site-footer">
+        &copy; 2026 - WeatherBenchmark
+    </footer>
+
+    <script type="module" src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

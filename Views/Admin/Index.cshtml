@@ -1,0 +1,151 @@
+@using System.Globalization
+@model AdminIndexViewModel
+@{
+    ViewData["Title"] = "Admin";
+    var inv = CultureInfo.InvariantCulture;
+}
+
+<div class="section__head">
+    <h1>Admin</h1>
+    <div class="cluster">
+        <a asp-action="ChangePassword" class="button button--sm">Change password</a>
+        <a href="/hangfire" class="button button--sm" title="Opens only on the server itself (localhost)">Background jobs (Hangfire, localhost only)</a>
+    </div>
+</div>
+
+@if (Model.UsesDefaultPassword)
+{
+    <div class="notice notice--warning" role="alert">
+        <strong>The admin password is still the default.</strong>
+        <a asp-action="ChangePassword">Change it</a> before this site is reachable by others.
+    </div>
+}
+@if (TempData["Message"] is string message)
+{
+    <div class="notice notice--success" role="status">@message</div>
+}
+@if (TempData["Error"] is string error)
+{
+    <div class="notice notice--error" role="alert">@error</div>
+}
+
+<section class="section" aria-labelledby="locations-heading">
+    <div class="section__head">
+        <h2 id="locations-heading">Locations</h2>
+        <a asp-action="CreateLocation" class="button button--sm button--primary">Add location</a>
+    </div>
+    <p class="muted small">Weather is collected for active locations, and the front page shows them.</p>
+    @if (Model.Locations.Count == 0)
+    {
+        <p>No locations yet.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Name</th><th>Latitude</th><th>Longitude</th><th>Time zone</th><th>Status</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var l in Model.Locations)
+                    {
+                        <tr>
+                            <td>@l.Name</td>
+                            <td>@l.Latitude.ToString("0.####", inv)</td>
+                            <td>@l.Longitude.ToString("0.####", inv)</td>
+                            <td>@l.TimeZoneId</td>
+                            <td>@(l.IsActive ? "Active" : "Inactive")</td>
+                            <td class="actions"><a asp-action="EditLocation" asp-route-id="@l.Id">Edit</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<section class="section" aria-labelledby="front-page-heading">
+    <h2 id="front-page-heading">Front page</h2>
+    <p class="muted small">Which current-weather sources the front page shows. Hidden sources are still collected.</p>
+    <form method="post" asp-action="SaveFrontPageSources" id="front-page-form">
+        <fieldset>
+            <legend>Current weather</legend>
+            <div class="check">
+                <input type="radio" name="mode" id="mode-all" value="all" checked="@Model.ShowAllCurrentSources" />
+                <label for="mode-all">All sources <span class="muted">(including ones added later)</span></label>
+            </div>
+            <div class="check">
+                <input type="radio" name="mode" id="mode-selected" value="selected" checked="@(!Model.ShowAllCurrentSources)" />
+                <label for="mode-selected">Only the selected sources</label>
+            </div>
+            <div class="check-list" id="current-source-list">
+                @foreach (var s in Model.CurrentSources)
+                {
+                    <div class="check">
+                        <input type="checkbox" name="selected" id="source-@s.Source" value="@s.Source" checked="@s.IsChecked" />
+                        <label for="source-@s.Source">@s.Title</label>
+                    </div>
+                }
+            </div>
+        </fieldset>
+        <button type="submit" class="button button--sm button--primary">Save</button>
+    </form>
+</section>
+
+<section class="section" aria-labelledby="keys-heading">
+    <h2 id="keys-heading">API keys</h2>
+    <p class="muted small">
+        Keys for weather sources that need one. A saved key is never shown again.
+        Open-Meteo and MET Norway don't need a key.
+    </p>
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr><th>Source</th><th>Status</th><th>Key</th><th style="min-width: 22rem">Set a new key</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var k in Model.ApiKeys)
+                {
+                    <tr>
+                        <td>@k.Title</td>
+                        <td>@(k.IsRegistered ? "Collecting" : "Not connected yet")</td>
+                        <td>
+                            @if (k.IsSet)
+                            {
+                                <span>Set</span>
+                                <div class="muted small">updated @k.UpdatedAtUtc?.ToString("yyyy-MM-dd HH:mm", inv) UTC</div>
+                            }
+                            else
+                            {
+                                <span class="muted">Not set</span>
+                            }
+                        </td>
+                        <td>
+                            <div class="cluster">
+                                <form method="post" asp-action="SaveApiKey" class="cluster" style="flex: 1">
+                                    <input type="hidden" name="source" value="@k.Source" />
+                                    @* Checked on the server only (AdminController.SaveApiKey: not empty, up to 500 characters). *@
+                                    <input type="password" name="apiKey" class="input input--sm" style="flex: 1; width: auto"
+                                           autocomplete="off" aria-label="New API key for @k.Title" />
+                                    <button type="submit" class="button button--sm">Save</button>
+                                </form>
+                                @if (k.IsSet)
+                                {
+                                    <form method="post" asp-action="RemoveApiKey">
+                                        <input type="hidden" name="source" value="@k.Source" />
+                                        <button type="submit" class="button button--sm button--danger">Remove</button>
+                                    </form>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@section Scripts {
+    @* Compiled from Scripts/admin.ts. *@
+    <script type="module" src="~/js/admin.js" asp-append-version="true"></script>
+}
