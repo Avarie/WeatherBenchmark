@@ -19,7 +19,9 @@ public class AdminController(
     AdminCredentialStore credentials,
     FrontPageSettings frontPage,
     SettingsStore settings,
-    IEnumerable<IWeatherSource> weatherSources) : Controller
+    IEnumerable<IWeatherSource> weatherSources,
+    GeocodingClient geocoding,
+    ILogger<AdminController> logger) : Controller
 {
     /// <summary>The sources that provide current conditions (the front-page choice is among these).</summary>
     private IEnumerable<IWeatherCurrentSource> CurrentSources => weatherSources.OfType<IWeatherCurrentSource>();
@@ -131,6 +133,30 @@ public class AdminController(
             TimeZoneId = location.TimeZoneId,
             IsActive = location.IsActive,
         });
+    }
+
+    /// <summary>
+    /// Places matching <paramref name="name"/>, for the "Find a city" search on the location form (Scripts/location-search.ts).
+    /// It only suggests values: the form is still checked by <see cref="SaveLocation"/> when saved.
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> FindPlace(string? name, CancellationToken cancellationToken)
+    {
+        name = name?.Trim();
+        if (string.IsNullOrEmpty(name) || name.Length < GeocodingClient.MinNameLength || name.Length > GeocodingClient.MaxNameLength)
+            return BadRequest(new { error = $"Enter {GeocodingClient.MinNameLength} to {GeocodingClient.MaxNameLength} characters." });
+
+        try
+        {
+            return Json(await geocoding.SearchAsync(name, cancellationToken: cancellationToken));
+        }
+        // Not when the browser went away (the request was cancelled): only when the API failed or timed out.
+        catch (Exception ex) when ((ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+                                   && !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "City search for {Name} failed.", name);
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = "The city search is not available right now. Enter the values by hand." });
+        }
     }
 
     [HttpPost]

@@ -21,8 +21,8 @@ namespace WeatherBenchmark.Sources.OpenMeteoCom
             // (without "models" Open-Meteo blends several models: "best match").
             (_model, Title) = source switch
             {
-                WeatherSource.OpenMeteoEcmwf => ("ecmwf_ifs025", "Open-Meteo ECMWF"),
-                WeatherSource.OpenMeteoGfs => ("gfs_seamless", "Open-Meteo GFS"),
+                WeatherSource.OpenMeteoEcmwf => ("ecmwf_ifs025", "Open-Meteo (EU model)"),
+                WeatherSource.OpenMeteoGfs => ("gfs_seamless", "Open-Meteo (US model)"),
                 _ => throw new ArgumentOutOfRangeException(nameof(source), source, "Not an Open-Meteo source."),
             };
             Source = source;

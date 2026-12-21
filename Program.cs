@@ -59,6 +59,7 @@ builder.Services.AddSingleton<IApiKeyProvider, ApiKeyProvider>();
 builder.Services.AddSingleton<SourceCatalog>();
 builder.Services.AddScoped<SettingsStore>();
 builder.Services.AddScoped<FrontPageSettings>();
+builder.Services.AddSingleton<GeocodingClient>();
 
 // Weather sources: register each once, as IWeatherSource. The jobs collect current conditions from
 // those implementing IWeatherCurrentSource and forecasts from those implementing IWeatherForecastSource.

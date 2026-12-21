@@ -6,6 +6,21 @@
 
 <div class="form-page form-page--wide">
     <h1>@ViewData["Title"]</h1>
+
+    @* Fills the fields below from the Open-Meteo Geocoding API (AdminController.FindPlace).
+       Needs the script, so it stays hidden until Scripts/location-search.ts shows it. *@
+    <form id="place-search" class="place-search" role="search" hidden
+          data-url="@Url.Action("FindPlace")">
+        <label for="place-name" class="field-label">Find a city</label>
+        <div class="cluster">
+            <input id="place-name" class="input place-search__input" autocomplete="off" placeholder="e.g. Kharkiv or Paris, France" />
+            <button type="submit" class="button">Find</button>
+        </div>
+        <div class="hint" id="place-status" role="status"></div>
+        <ul class="place-results" id="place-results" hidden></ul>
+        <div class="hint">Choosing a place fills in the name, coordinates and time zone; check them, then save. Location data based on <a href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames</a>.</div>
+    </form>
+
     @* The fields are checked on the server only (LocationInput, AdminController.SaveLocation). *@
     <form method="post" asp-action="SaveLocation">
         <input type="hidden" asp-for="Id" />
@@ -46,3 +61,8 @@
         </div>
     </form>
 </div>
+
+@section Scripts {
+    @* Compiled from Scripts/location-search.ts. *@
+    <script type="module" src="~/js/location-search.js" asp-append-version="true"></script>
+}
