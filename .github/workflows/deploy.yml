@@ -1,0 +1,129 @@
+name: Build and Deploy WeatherBenchmark to IIS
+
+on:
+  push:
+    branches: [ "master" ]
+  workflow_dispatch:
+
+# Never run two deployments to the same server at once
+concurrency:
+  group: deploy-iis-weatherbenchmark
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PROJECT: WeatherBenchmark.csproj
+  RUNTIME: win-x64
+
+  # IIS site settings on the self-hosted runner machine
+  IIS_SITE_DIR: C:\inetpub\wwwroot\WeatherBenchmark
+  IIS_APP_POOL: WeatherBenchmark
+
+jobs:
+  build-and-deploy:
+    runs-on: win2025
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x' # change if your WeatherBenchmark.csproj targets .NET 8.0 or 9.0
+
+      - name: Restore tools and npm packages
+        run: |
+          dotnet tool restore
+          if (Test-Path "package-lock.json") {
+            npm ci --no-audit --no-fund
+          } elseif (Test-Path "package.json") {
+            npm install --no-audit --no-fund
+          }
+
+      - name: Publish ASP.NET Core app & TypeScript assets
+        run: >
+          dotnet publish ${{ env.PROJECT }}
+          -c Release -r ${{ env.RUNTIME }} --self-contained false
+          -o "${{ runner.temp }}\publish"
+
+      - name: Check that every model change has a migration
+        run: dotnet ef migrations has-pending-model-changes --project ${{ env.PROJECT }} --configuration Release --runtime ${{ env.RUNTIME }} --no-build
+
+      - name: Build EF Core migrations bundle
+        run: >
+          dotnet ef migrations bundle
+          --project ${{ env.PROJECT }}
+          --configuration Release --runtime ${{ env.RUNTIME }} --self-contained --no-build --force
+          --output "${{ runner.temp }}\efbundle.exe"
+
+      - name: Apply migrations and deploy to IIS
+        shell: powershell
+        env:
+          PUBLISH_DIR: ${{ runner.temp }}\publish
+          EF_BUNDLE: ${{ runner.temp }}\efbundle.exe
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module WebAdministration
+
+          $targetDir = $env:IIS_SITE_DIR
+          $appPool = $env:IIS_APP_POOL
+
+          # Safety guard: robocopy /MIR deletes everything not in the publish output,
+          # so refuse to run against a folder that doesn't contain this application
+          if (-not (Test-Path (Join-Path $targetDir 'WeatherBenchmark.dll'))) {
+            throw "$targetDir doesn't contain WeatherBenchmark.dll. Check IIS_SITE_DIR in deploy.yml."
+          }
+
+          # Ensure server-side appsettings.Production.json (with DB connection string & API keys) exists
+          if (-not (Test-Path (Join-Path $targetDir 'appsettings.Production.json'))) {
+            throw "$targetDir\appsettings.Production.json is missing."
+          }
+
+          # Stop IIS AppPool to unlock DLLs and halt background jobs during schema updates
+          if ((Get-WebAppPoolState -Name $appPool).Value -ne 'Stopped') {
+            Stop-WebAppPool -Name $appPool
+            $waited = 0
+            while ((Get-WebAppPoolState -Name $appPool).Value -ne 'Stopped') {
+              if ($waited -ge 60) { throw "App pool $appPool didn't stop in 60 seconds." }
+              Start-Sleep -Seconds 1
+              $waited++
+            }
+          }
+
+          # Apply pending EF Core migrations in Production environment
+          Push-Location $targetDir
+          try {
+            $ErrorActionPreference = 'Continue'
+            $env:ASPNETCORE_ENVIRONMENT = 'Production'
+            & $env:EF_BUNDLE --verbose
+            $migrationExitCode = $LASTEXITCODE
+          } finally {
+            $ErrorActionPreference = 'Stop'
+            Pop-Location
+          }
+          if ($migrationExitCode -ne 0) {
+            Start-WebAppPool -Name $appPool
+            throw "Migrations failed (exit code $migrationExitCode). The previous version is running again."
+          }
+
+          # Mirror published files while preserving server-only DB configs, SQLite/local data, and logs
+          robocopy $env:PUBLISH_DIR $targetDir /MIR /NP /NFL /NDL `
+            /XF "appsettings.Production.json" `
+            /XD "logs" "App_Data"
+          if ($LASTEXITCODE -ge 8) {
+            Start-WebAppPool -Name $appPool
+            throw "robocopy failed with exit code $LASTEXITCODE."
+          }
+          $global:LASTEXITCODE = 0
+
+          Start-WebAppPool -Name $appPool
+
+      - name: Clean up
+        if: always()
+        shell: powershell
+        run: |
+          Remove-Item -Recurse -Force "${{ runner.temp }}\publish", "${{ runner.temp }}\efbundle.exe" -ErrorAction SilentlyContinue
+          exit 0
