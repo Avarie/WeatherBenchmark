@@ -11,6 +11,42 @@ namespace WeatherBenchmark.Sources;
 /// </summary>
 public abstract class WeatherSourceBase : IWeatherSource
 {
+    /// <summary>
+    /// Some APIs allow only so many calls per day. The jobs count the calls sent (in Settings)
+    /// and skip the rest of the day once this is reached. Default: 0, no limit.
+    /// </summary>
+    public virtual int MaxCallsPerDay => 0;
+
+    /// <summary>
+    /// Some APIs cover only some countries: the jobs check the location's country before calling.
+    /// ISO 3166-1 alpha-2 codes, as in Location.CountryCode. Default: empty, every country.
+    /// </summary>
+    public virtual string[] SupportedCountries => [];
+
+    /// <summary>True when the API needs a key set on the Admin page. Default: false.</summary>
+    public virtual bool RequiresApiKey => false;
+
+    /// <summary>True when the API finds places by its own ID (Location.SourceLocationIds). Default: false, by coordinates.</summary>
+    public virtual bool UsesLocationIds => false;
+
+    /// <summary>
+    /// The location's country is covered and, when the source <see cref="UsesLocationIds"/>, the location has its ID.
+    /// A source that needs more from the location adds its own checks.
+    /// </summary>
+    public virtual bool Supports(Location location) =>
+        this.CoversCountry(location) && (!UsesLocationIds || LocationId(location) is not null);
+
+    /// <summary>Default: no lookup (null). A source that <see cref="UsesLocationIds"/> overrides it.</summary>
+    public virtual Task<string?> FindLocationIdAsync(Location location, CancellationToken cancellationToken = default) =>
+        Task.FromResult<string?>(null);
+
+    /// <summary>Default: not supported. A source that <see cref="RequiresApiKey"/> overrides it.</summary>
+    public virtual Task CheckApiKeyAsync(string apiKey, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException($"{Title} doesn't use an API key.");
+
+    /// <summary>This source's ID for <paramref name="location"/> (Location.SourceLocationIds), or null.</summary>
+    protected string? LocationId(Location location) => location.GetSourceLocationId(Source);
+
     // One client for all sources: creating an HttpClient per call can exhaust sockets.
     private static readonly HttpClient HttpClient = new();
 
@@ -97,16 +133,59 @@ public abstract class WeatherSourceBase : IWeatherSource
     /// GETs <paramref name="url"/> and reads the JSON answer as <typeparamref name="T"/>.
     /// Throws on an error status (e.g. 429, 500), so the Hangfire job is retried.
     /// </summary>
-    protected async Task<T> GetJsonAsync<T>(string url) where T : class
+    /// <param name="headers">Headers for this request only, e.g. an API key; added after <see cref="ConfigureRequest"/>.</param>
+    protected async Task<T> GetJsonAsync<T>(string url, IReadOnlyDictionary<string, string>? headers = null,
+        CancellationToken cancellationToken = default) where T : class
+    {
+        using var response = await GetAsync(url, headers, cancellationToken);
+
+        await using var body = await response.Content.ReadAsStreamAsync(cancellationToken);
+        return Required(await JsonSerializer.DeserializeAsync<T>(body, JsonOptions, cancellationToken), "content");
+    }
+
+    /// <summary>
+    /// GETs <paramref name="url"/> and returns the answer as text (e.g. a web page), or null when it is
+    /// not found (404). Throws on any other error status.
+    /// </summary>
+    protected async Task<string?> GetTextOrNullAsync(string url, IReadOnlyDictionary<string, string>? headers = null,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var response = await GetAsync(url, headers, cancellationToken);
+            return await response.Content.ReadAsStringAsync(cancellationToken);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// GETs <paramref name="url"/>; the caller disposes the response. Throws HttpRequestException on an error
+    /// status, with the status and the start of the API's answer (often says why: "invalid key", ...).
+    /// </summary>
+    protected async Task<HttpResponseMessage> GetAsync(string url, IReadOnlyDictionary<string, string>? headers = null,
+        CancellationToken cancellationToken = default)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         ConfigureRequest(request);
+        foreach (var (name, value) in headers ?? new Dictionary<string, string>())
+            request.Headers.TryAddWithoutValidation(name, value);
 
-        using var response = await HttpClient.SendAsync(request);
-        response.EnsureSuccessStatusCode();
+        var response = await HttpClient.SendAsync(request, cancellationToken);
+        if (response.IsSuccessStatusCode)
+            return response;
 
-        await using var body = await response.Content.ReadAsStreamAsync();
-        return Required(await JsonSerializer.DeserializeAsync<T>(body, JsonOptions), "content");
+        using (response)
+        {
+            var answer = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (answer.Length > 300)
+                answer = answer[..300] + "…";
+            throw new HttpRequestException(
+                $"{Title}: HTTP {(int)response.StatusCode} ({response.ReasonPhrase}){(answer.Length > 0 ? ": " + answer : "")}",
+                inner: null, response.StatusCode);
+        }
     }
 
     // ---------- missing data ----------

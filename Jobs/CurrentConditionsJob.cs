@@ -1,6 +1,7 @@
 using Hangfire;
 using WeatherBenchmark.Data;
 using WeatherBenchmark.Models;
+using WeatherBenchmark.Services;
 using WeatherBenchmark.Sources;
 
 namespace WeatherBenchmark.Jobs;
@@ -15,7 +16,9 @@ public class CurrentConditionsJob(
     WeatherBenchmarkDbContext db,
     IEnumerable<IWeatherSource> sources,
     IBackgroundJobClient backgroundJobs,
-    ILogger<CurrentConditionsJob> logger) : WeatherJobBase<IWeatherCurrentSource>(db, sources)
+    IApiKeyProvider apiKeys,
+    ApiCallCounter callCounter,
+    ILogger<CurrentConditionsJob> logger) : WeatherJobBase<IWeatherCurrentSource>(db, sources, apiKeys, callCounter, logger)
 {
     [JobDisplayName("Queue current conditions")]
     public Task QueueAsync(CancellationToken cancellationToken) =>
@@ -28,10 +31,9 @@ public class CurrentConditionsJob(
     [JobDisplayName("Current conditions: location {0}, {1}")]
     public async Task CollectAsync(int locationId, WeatherSource source, CancellationToken cancellationToken)
     {
-        if (FindSource(source) is not { } currentSource)
+        if (await PrepareCallAsync(locationId, source, cancellationToken) is not var (currentSource, location))
             return;
 
-        var location = await GetLocationAsync(locationId, cancellationToken);
         var record = await currentSource.GetCurrentConditionsAsync(location);
 
         Db.WeatherRecords.Add(record);

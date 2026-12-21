@@ -33,6 +33,15 @@ public class LocationInput
     [Required, MaxLength(100)]
     public string Name { get; set; } = string.Empty;
 
+    /// <summary>ISO 3166-1 alpha-2 code, e.g. UA; optional. Saved in capitals (AdminController.SaveLocation).</summary>
+    [RegularExpression(@"^\s*[A-Za-z]{2}\s*$", ErrorMessage = "Enter the two-letter country code, e.g. UA.")]
+    [Display(Name = "Country code")]
+    public string? CountryCode { get; set; }
+
+    /// <summary>Full English name, e.g. Ukraine; optional.</summary>
+    [MaxLength(100), Display(Name = "Country name")]
+    public string? CountryName { get; set; }
+
     [Range(-90, 90)]
     public double Latitude { get; set; }
 
@@ -61,5 +70,8 @@ public class AdminIndexViewModel
 /// <summary>A registered current-weather source, and whether it is checked for the front page.</summary>
 public record CurrentSourceOption(WeatherSource Source, string Title, bool IsChecked);
 
-/// <summary>One row of the API keys table. The key itself is never sent back to the page.</summary>
-public record ApiKeyRow(WeatherSource Source, string Title, bool IsRegistered, bool IsSet, DateTime? UpdatedAtUtc);
+/// <summary>
+/// One row of the API keys table: a registered source that needs a key. The key itself is never sent back to the page.
+/// MaxCallsPerDay 0: no daily limit; CallsToday: calls the jobs sent today (UTC).
+/// </summary>
+public record ApiKeyRow(WeatherSource Source, string Title, bool IsSet, DateTime? UpdatedAtUtc, int MaxCallsPerDay, int CallsToday);

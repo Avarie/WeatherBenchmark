@@ -18,7 +18,7 @@
         </div>
         <div class="hint" id="place-status" role="status"></div>
         <ul class="place-results" id="place-results" hidden></ul>
-        <div class="hint">Choosing a place fills in the name, coordinates and time zone; check them, then save. Location data based on <a href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames</a>.</div>
+        <div class="hint">Choosing a place fills in the name, country, coordinates and time zone; check them, then save. IDs at sources that need one (e.g. GeoData UA) are looked up when you save. Location data based on <a href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames</a>.</div>
     </form>
 
     @* The fields are checked on the server only (LocationInput, AdminController.SaveLocation). *@
@@ -42,6 +42,21 @@
                 <label asp-for="Longitude"></label>
                 <input asp-for="Longitude" class="input" type="text" inputmode="decimal" />
                 <span asp-validation-for="Longitude"></span>
+            </div>
+        </div>
+        <div class="field-row">
+            <div class="field">
+                <label asp-for="CountryCode"></label>
+                <input id="CountryCode" name="CountryCode" value="@Model.CountryCode" class="input" autocomplete="off" placeholder="UA" />
+                <span asp-validation-for="CountryCode"></span>
+                <div class="hint">Two letters (ISO 3166-1), e.g. UA. Some sources cover only some countries; they skip locations in others, and without one.</div>
+            </div>
+            <div class="field">
+                <label asp-for="CountryName"></label>
+                @* Plain input: asp-for would add maxlength from [MaxLength], a browser check. *@
+                <input id="CountryName" name="CountryName" value="@Model.CountryName" class="input" autocomplete="off" placeholder="Ukraine" />
+                <span asp-validation-for="CountryName"></span>
+                <div class="hint">Full English name, for sources that need the name rather than the code.</div>
             </div>
         </div>
         <div class="field">

@@ -9,7 +9,8 @@ public enum WeatherSource
     OpenMeteoGfs = 2,
     OpenWeatherMap = 3,
     WeatherApi = 4,
-    MetNo = 5
+    MetNo = 5,
+    GeoDataUA = 6
 }
 
 public enum WeatherRecordType

@@ -161,9 +161,10 @@ function init(dataEl: HTMLElement): void {
         }
     }
 
+    // Only the measure's own note (e.g. how precipitation is counted); hidden when it has none.
     function renderNote(metric: Metric): void {
-        const fetched = series.map(s => `${s.title}: ${fmtFull.format(s.fetchedAt)}`).join(' · ');
-        noteEl.textContent = `Latest forecast fetched — ${fetched}.` + (metric.note ? ` ${metric.note}` : '');
+        noteEl.textContent = metric.note ?? '';
+        noteEl.hidden = !metric.note;
     }
 
     function renderTable(metric: Metric): void {

@@ -2,6 +2,7 @@ using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using WeatherBenchmark.Data;
 using WeatherBenchmark.Models;
+using WeatherBenchmark.Services;
 using WeatherBenchmark.Sources;
 
 namespace WeatherBenchmark.Jobs;
@@ -16,7 +17,9 @@ public class ForecastJob(
     WeatherBenchmarkDbContext db,
     IEnumerable<IWeatherSource> sources,
     IBackgroundJobClient backgroundJobs,
-    ILogger<ForecastJob> logger) : WeatherJobBase<IWeatherForecastSource>(db, sources)
+    IApiKeyProvider apiKeys,
+    ApiCallCounter callCounter,
+    ILogger<ForecastJob> logger) : WeatherJobBase<IWeatherForecastSource>(db, sources, apiKeys, callCounter, logger)
 {
     [JobDisplayName("Queue forecasts")]
     public Task QueueAsync(CancellationToken cancellationToken) =>
@@ -29,10 +32,9 @@ public class ForecastJob(
     [JobDisplayName("Forecast: location {0}, {1}")]
     public async Task CollectAsync(int locationId, WeatherSource source, CancellationToken cancellationToken)
     {
-        if (FindSource(source) is not { } forecastSource)
+        if (await PrepareCallAsync(locationId, source, cancellationToken) is not var (forecastSource, location))
             return;
 
-        var location = await GetLocationAsync(locationId, cancellationToken);
         var records = await forecastSource.GetForecastAsync(location);
 
         // An empty answer would wipe the day's bulk; fail instead, so the job is retried.

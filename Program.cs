@@ -10,6 +10,7 @@ using WeatherBenchmark.Jobs;
 using WeatherBenchmark.Models;
 using WeatherBenchmark.Services;
 using WeatherBenchmark.Sources;
+using WeatherBenchmark.Sources.GeoDataUAInfo;
 using WeatherBenchmark.Sources.MetNo;
 using WeatherBenchmark.Sources.OpenMeteoCom;
 
@@ -59,6 +60,7 @@ builder.Services.AddSingleton<IApiKeyProvider, ApiKeyProvider>();
 builder.Services.AddSingleton<SourceCatalog>();
 builder.Services.AddScoped<SettingsStore>();
 builder.Services.AddScoped<FrontPageSettings>();
+builder.Services.AddScoped<ApiCallCounter>();
 builder.Services.AddSingleton<GeocodingClient>();
 
 // Weather sources: register each once, as IWeatherSource. The jobs collect current conditions from
@@ -71,6 +73,9 @@ foreach (var model in new[] { WeatherSource.OpenMeteoEcmwf, WeatherSource.OpenMe
 // MET Norway (current weather and forecasts). Its terms require a User-Agent with the app name and a contact.
 builder.Services.AddSingleton<IWeatherSource>(new MetNoSource(
     builder.Configuration["MetNo:UserAgent"] is { Length: > 0 } userAgent ? userAgent : "WeatherBenchmark/1.0"));
+
+// GeoData UA (forecasts for Ukraine). Needs an API key, set on the Admin page; it reads the key on each call.
+builder.Services.AddSingleton<IWeatherSource>(sp => new GeoDataUASource(sp.GetRequiredService<IApiKeyProvider>()));
 
 builder.Services.AddScoped<CurrentConditionsJob>();
 builder.Services.AddScoped<ForecastJob>();

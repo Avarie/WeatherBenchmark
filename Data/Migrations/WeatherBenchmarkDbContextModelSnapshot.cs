@@ -16,7 +16,7 @@ partial class WeatherBenchmarkDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220184712_AddForecastBulkId";
+    public override string LastMigrationId => "20261221201607_RenameCountryToCountryCodeAddCountryName";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -35,6 +35,16 @@ partial class WeatherBenchmarkDbContextModelSnapshot : ModelSnapshot
 
                 SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
 
+                b.Property<string>("CountryCode")
+                    .IsRequired()
+                    .HasMaxLength(2)
+                    .HasColumnType("nvarchar(2)");
+
+                b.Property<string>("CountryName")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
                 b.Property<bool>("IsActive")
                     .HasColumnType("bit");
 
@@ -49,6 +59,11 @@ partial class WeatherBenchmarkDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(100)
                     .HasColumnType("nvarchar(100)");
 
+                b.Property<string>("SourceLocationIds")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("nvarchar(1000)");
+
                 b.Property<string>("TimeZoneId")
                     .IsRequired()
                     .HasMaxLength(64)
@@ -62,10 +77,13 @@ partial class WeatherBenchmarkDbContextModelSnapshot : ModelSnapshot
                     new
                     {
                         Id = 1,
+                        CountryCode = "UA",
+                        CountryName = "Ukraine",
                         IsActive = true,
                         Latitude = 49.993499999999997,
                         Longitude = 36.230400000000003,
                         Name = "Kharkiv",
+                        SourceLocationIds = "{}",
                         TimeZoneId = "Europe/Kyiv"
                     });
             });

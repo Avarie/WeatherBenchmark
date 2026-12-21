@@ -3,11 +3,12 @@ using System.Text.Json;
 
 namespace WeatherBenchmark.Services;
 
-/// <summary>A place found by name: what the location form needs (name, coordinates, time zone) plus where it is.</summary>
+/// <summary>A place found by name: what the location form needs (name, country code, coordinates, time zone) plus where it is.</summary>
 public sealed record PlaceResult(
     string Name,
     string? Region,
     string? Country,
+    string? CountryCode,
     double Latitude,
     double Longitude,
     string? TimeZone,
@@ -47,6 +48,7 @@ public sealed class GeocodingClient
                 r.Name!,
                 string.IsNullOrEmpty(r.Admin1) ? null : r.Admin1,
                 r.Country,
+                string.IsNullOrEmpty(r.CountryCode) ? null : r.CountryCode.ToUpperInvariant(),
                 r.Latitude!.Value,
                 r.Longitude!.Value,
                 r.Timezone,
@@ -66,6 +68,8 @@ public sealed class GeocodingClient
         public double? Latitude { get; set; }
         public double? Longitude { get; set; }
         public string? Country { get; set; }
+        /// <summary>ISO 3166-1 alpha-2, e.g. "UA" (JSON: country_code).</summary>
+        public string? CountryCode { get; set; }
         public string? Admin1 { get; set; }
         public string? Timezone { get; set; }
         public int? Population { get; set; }

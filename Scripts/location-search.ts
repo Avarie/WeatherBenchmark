@@ -1,11 +1,12 @@
 // Location form (Views/Admin/EditLocation.cshtml), "Find a city":
 // searches places by name (AdminController.FindPlace, Open-Meteo Geocoding API) and fills
-// Name, Latitude, Longitude and TimeZoneId from the one picked. Nothing is saved until the form is.
+// Name, CountryCode, CountryName, Latitude, Longitude and TimeZoneId from the one picked. Nothing is saved until the form is.
 
 interface Place {
     name: string;
     region: string | null;
     country: string | null;
+    countryCode: string | null;
     latitude: number;
     longitude: number;
     timeZone: string | null;
@@ -33,6 +34,8 @@ if (search) {
 
     const pick = (place: Place) => {
         field('Name').value = place.name;
+        field('CountryCode').value = place.countryCode ?? '';
+        field('CountryName').value = place.country ?? '';
         field('Latitude').value = String(place.latitude);
         field('Longitude').value = String(place.longitude);
         if (place.timeZone) field('TimeZoneId').value = place.timeZone;

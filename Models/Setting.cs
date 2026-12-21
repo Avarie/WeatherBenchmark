@@ -26,6 +26,9 @@ public static class SettingKeys
 
     /// <summary><see cref="ApiKeysSetting"/>: API keys of weather sources, set on the Admin page.</summary>
     public const string ApiKeys = "ApiKeys";
+
+    /// <summary><see cref="ApiCallsSetting"/>: API calls the jobs sent today to a source with a daily limit.</summary>
+    public static string ApiCalls(WeatherSource source) => $"ApiCalls:{source}";
 }
 
 /// <summary>
@@ -41,3 +44,6 @@ public record FrontPageSourcesSetting(bool ShowAllCurrentSources, List<WeatherSo
 public class ApiKeysSetting : Dictionary<WeatherSource, ApiKeyEntry>;
 
 public record ApiKeyEntry(string ApiKey, DateTime UpdatedAtUtc);
+
+/// <summary>How many calls were sent to a source on <see cref="DayUtc"/>; a new day starts again at 0. See Services/ApiCallCounter.</summary>
+public record ApiCallsSetting(DateOnly DayUtc, int Count);

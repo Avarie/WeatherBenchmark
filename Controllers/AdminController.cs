@@ -19,12 +19,16 @@ public class AdminController(
     AdminCredentialStore credentials,
     FrontPageSettings frontPage,
     SettingsStore settings,
+    ApiCallCounter callCounter,
     IEnumerable<IWeatherSource> weatherSources,
     GeocodingClient geocoding,
     ILogger<AdminController> logger) : Controller
 {
     /// <summary>The sources that provide current conditions (the front-page choice is among these).</summary>
     private IEnumerable<IWeatherCurrentSource> CurrentSources => weatherSources.OfType<IWeatherCurrentSource>();
+
+    /// <summary>The sources whose API needs a key: only these are listed under API keys.</summary>
+    private IEnumerable<IWeatherSource> KeySources => weatherSources.Where(s => s.RequiresApiKey);
 
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
     {
@@ -33,11 +37,13 @@ public class AdminController(
         var locations = await db.Locations.AsNoTracking().OrderBy(l => l.Name).ToListAsync(cancellationToken);
         var keys = await settings.GetAsync<ApiKeysSetting>(SettingKeys.ApiKeys, cancellationToken) ?? [];
 
-        var apiKeys = Enum.GetValues<WeatherSource>()
-            .Select(source => keys.TryGetValue(source, out var key)
-                ? new ApiKeyRow(source, sources.GetTitle(source), sources.IsRegistered(source), IsSet: true, key.UpdatedAtUtc)
-                : new ApiKeyRow(source, sources.GetTitle(source), sources.IsRegistered(source), IsSet: false, null))
-            .ToList();
+        var apiKeys = new List<ApiKeyRow>();
+        foreach (var source in KeySources.OrderBy(s => s.Source))
+        {
+            var key = keys.GetValueOrDefault(source.Source);
+            apiKeys.Add(new ApiKeyRow(source.Source, source.Title, IsSet: key is not null, key?.UpdatedAtUtc,
+                source.MaxCallsPerDay, await callCounter.GetTodayCountAsync(source.Source, cancellationToken)));
+        }
 
         return View(new AdminIndexViewModel
         {
@@ -128,6 +134,8 @@ public class AdminController(
         {
             Id = location.Id,
             Name = location.Name,
+            CountryCode = location.CountryCode,
+            CountryName = location.CountryName,
             Latitude = location.Latitude,
             Longitude = location.Longitude,
             TimeZoneId = location.TimeZoneId,
@@ -177,6 +185,7 @@ public class AdminController(
         // An empty time zone is reported by [Required]; only look up one that was entered.
         if (!string.IsNullOrWhiteSpace(input.TimeZoneId) && !TimeZoneInfo.TryFindSystemTimeZoneById(input.TimeZoneId.Trim(), out _))
             ModelState.AddModelError(nameof(input.TimeZoneId), "Unknown time zone. Use an IANA name such as Europe/Kyiv.");
+
         if (!ModelState.IsValid)
             return View("EditLocation", input);
 
@@ -193,14 +202,99 @@ public class AdminController(
                 return NotFound();
         }
 
+        // Same place as before (an edit that keeps name and country): its IDs at sources still apply if a lookup fails.
+        var samePlace = location.Name == input.Name.Trim() && location.CountryCode == (input.CountryCode?.Trim().ToUpperInvariant() ?? string.Empty);
+
         location.Name = input.Name.Trim();
+        location.CountryCode = input.CountryCode?.Trim().ToUpperInvariant() ?? string.Empty;
+        location.CountryName = input.CountryName?.Trim() ?? string.Empty;
         location.Latitude = input.Latitude;
         location.Longitude = input.Longitude;
         location.TimeZoneId = input.TimeZoneId.Trim();
         location.IsActive = input.IsActive;
+
+        var notes = await FindSourceLocationIdsAsync(location, samePlace, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
-        TempData["Message"] = $"Location \"{location.Name}\" saved.";
+        TempData["Message"] = string.Join(" ", [$"Location \"{location.Name}\" saved.", .. notes]);
+        return RedirectToAction(nameof(Index));
+    }
+
+    /// <summary>The sources whose API finds places by their own ID (IWeatherSource.UsesLocationIds).</summary>
+    private IEnumerable<IWeatherSource> LocationIdSources => weatherSources.Where(s => s.UsesLocationIds).OrderBy(s => s.Source);
+
+    /// <summary>
+    /// Fills in the location's ID at each source that uses IDs, looked up on every save
+    /// (IWeatherSource.FindLocationIdAsync), so it follows a changed name or country. Only for sources
+    /// that cover the location's country; at the others the location has no ID (the source skips it).
+    /// When a lookup fails (site down), the ID found before is kept if <paramref name="samePlace"/>.
+    /// Returns what the admin should know, e.g. "GeoData UA ID: 24550." A failed lookup doesn't stop the save.
+    /// </summary>
+    private async Task<List<string>> FindSourceLocationIdsAsync(Location location, bool samePlace, CancellationToken cancellationToken)
+    {
+        var notes = new List<string>();
+        var ids = new Dictionary<string, string>();
+
+        foreach (var source in LocationIdSources)
+        {
+            if (!source.CoversCountry(location))
+                continue;
+
+            var key = source.Source.ToString();
+            try
+            {
+                if (await source.FindLocationIdAsync(location, cancellationToken) is { Length: > 0 } found)
+                {
+                    ids[key] = found;
+                    notes.Add($"{source.Title} ID: {found}.");
+                }
+                else
+                {
+                    notes.Add($"No {source.Title} ID found for \"{location.Name}\", so {source.Title} skips this location.");
+                }
+            }
+            catch (Exception ex) when ((ex is HttpRequestException or TaskCanceledException) && !cancellationToken.IsCancellationRequested)
+            {
+                logger.LogWarning(ex, "Looking up the {Source} ID of {Location} failed.", source.Source, location.Name);
+                if (samePlace && location.GetSourceLocationId(source.Source) is { } previous)
+                {
+                    ids[key] = previous;
+                    notes.Add($"The {source.Title} ID lookup failed ({ex.Message}); the ID found before ({previous}) is kept.");
+                }
+                else
+                {
+                    notes.Add($"The {source.Title} ID lookup failed ({ex.Message}): save the location again later to retry.");
+                }
+            }
+        }
+
+        // Kept: IDs of sources no longer registered.
+        foreach (var (key, id) in location.SourceLocationIds.Where(i => !LocationIdSources.Any(s => s.Source.ToString() == i.Key)))
+            ids[key] = id;
+
+        location.SourceLocationIds = ids;
+        return notes;
+    }
+
+    /// <summary>
+    /// Deletes a location. The database deletes its weather records with it (cascade on WeatherRecords.LocationId).
+    /// To stop collecting but keep the history, make the location inactive instead.
+    /// </summary>
+    [HttpPost]
+    public async Task<IActionResult> DeleteLocation(int id, CancellationToken cancellationToken)
+    {
+        var location = await db.Locations.FindAsync([id], cancellationToken);
+        if (location is null)
+        {
+            TempData["Error"] = "That location no longer exists.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        db.Locations.Remove(location);
+        await db.SaveChangesAsync(cancellationToken);
+
+        logger.LogInformation("Location {LocationId} ({Name}) deleted with its weather records.", location.Id, location.Name);
+        TempData["Message"] = $"Location \"{location.Name}\" deleted.";
         return RedirectToAction(nameof(Index));
     }
 
@@ -209,7 +303,8 @@ public class AdminController(
     [HttpPost]
     public async Task<IActionResult> SaveApiKey(WeatherSource source, string? apiKey, CancellationToken cancellationToken)
     {
-        if (!Enum.IsDefined(source))
+        // Only the sources listed on the page: registered, and their API needs a key.
+        if (!KeySources.Any(s => s.Source == source))
             return BadRequest();
 
         apiKey = apiKey?.Trim();
@@ -224,6 +319,49 @@ public class AdminController(
         await settings.SetAsync(SettingKeys.ApiKeys, keys, cancellationToken);
 
         TempData["Message"] = $"API key for {sources.GetTitle(source)} saved.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    /// <summary>
+    /// The "Check" button: one simple request to the source's API with the saved key (IWeatherSource.CheckApiKeyAsync).
+    /// Only when the admin asks; it is not counted against the source's daily limit of forecast calls.
+    /// </summary>
+    [HttpPost]
+    public async Task<IActionResult> CheckApiKey(WeatherSource source, CancellationToken cancellationToken)
+    {
+        if (KeySources.FirstOrDefault(s => s.Source == source) is not { } keySource)
+            return BadRequest();
+
+        var keys = await settings.GetAsync<ApiKeysSetting>(SettingKeys.ApiKeys, cancellationToken);
+        if (keys?.GetValueOrDefault(source) is not { } key)
+        {
+            TempData["Error"] = $"No API key is set for {keySource.Title}.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(15));
+            await keySource.CheckApiKeyAsync(key.ApiKey, timeout.Token);
+            TempData["Message"] = $"The {keySource.Title} API accepted the key.";
+        }
+        catch (HttpRequestException ex)
+        {
+            logger.LogWarning(ex, "API key check for {Source} failed.", source);
+            TempData["Error"] = ex.StatusCode switch
+            {
+                System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden
+                    => $"The {keySource.Title} API refused the key. {ex.Message}",
+                null => $"The {keySource.Title} API could not be reached: {ex.Message}",
+                _ => $"The {keySource.Title} API answered with an error, so the key is not confirmed. {ex.Message}",
+            };
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            TempData["Error"] = $"The {keySource.Title} API did not answer within 15 seconds.";
+        }
+
         return RedirectToAction(nameof(Index));
     }
 

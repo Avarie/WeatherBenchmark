@@ -36,13 +36,18 @@
 <h1 class="visually-hidden">@Model.Location.Name</h1>
 
 <section class="section" aria-labelledby="current-heading">
-    <h2 id="current-heading">Current weather</h2>
     @if (Model.Current.Count == 0)
     {
+        <h2 id="current-heading">Current weather</h2>
         <p class="muted">No readings yet. Current conditions are collected every hour.</p>
     }
     else
     {
+        <div class="section__head">
+            <h2 id="current-heading">Current weather</h2>
+            @* The most recent reading among the sources shown. *@
+            <span class="muted small">Valid at @DisplayFormat.LocalTime(Model.Current.Max(c => c.Record.TargetTimeUtc), Model.TimeZone)</span>
+        </div>
         <div class="card-grid">
             @foreach (var reading in Model.Current)
             {
@@ -86,7 +91,6 @@
                             <dd>@pressure.ToString("0", inv) hPa</dd>
                         }
                     </dl>
-                    <div class="muted small">Valid at @DisplayFormat.LocalTime(r.TargetTimeUtc, Model.TimeZone)</div>
                 </div>
             }
         </div>

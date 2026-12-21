@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using WeatherBenchmark.Helpers;
 using WeatherBenchmark.Models;
 
@@ -27,15 +29,33 @@ public class WeatherBenchmarkDbContext(DbContextOptions<WeatherBenchmarkDbContex
         modelBuilder.Entity<WeatherRecord>()
             .HasIndex(r => new { r.LocationId, r.Source, r.BulkId });
 
+        // A location's IDs at sources, as one JSON column: { "GeoDataUA": "24550" }.
+        modelBuilder.Entity<Location>()
+            .Property(l => l.SourceLocationIds)
+            .HasMaxLength(1000)
+            .HasConversion(ids => ToJson(ids), json => FromJson(json),
+                // Tells EF when the dictionary changed, so an edited ID is saved.
+                new ValueComparer<Dictionary<string, string>>(
+                    (a, b) => a!.Count == b!.Count && !a.Except(b).Any(),
+                    ids => ids.Aggregate(0, (hash, id) => hash ^ HashCode.Combine(id.Key, id.Value)),
+                    ids => new Dictionary<string, string>(ids)));
+
         // A starting location, so the jobs have something to collect.
         modelBuilder.Entity<Location>().HasData(new Location
         {
             Id = 1,
             Name = "Kharkiv",
+            CountryCode = "UA",
+            CountryName = "Ukraine",
             Latitude = 49.9935,
             Longitude = 36.2304,
             TimeZoneId = "Europe/Kyiv",
             IsActive = true,
         });
     }
+
+    private static string ToJson(Dictionary<string, string> ids) => JsonSerializer.Serialize(ids);
+
+    private static Dictionary<string, string> FromJson(string json) =>
+        string.IsNullOrWhiteSpace(json) ? [] : JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? [];
 }
