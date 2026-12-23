@@ -35,6 +35,7 @@
   --series-6: #008a17;
   --series-7: #6a4ce2;
   --series-8: #ec4647;
+  --actual: #000000;          /* "real" values, against the forecasts' series colours */
 
   --radius: 8px;
   --radius-sm: 6px;
@@ -263,6 +264,12 @@ legend { margin-bottom: var(--space-2); font-weight: 500; }
 .viz-legend { display: flex; flex-wrap: wrap; gap: 4px 20px; list-style: none; padding: 0; margin: 0 0 8px; color: var(--text-secondary); font-size: 0.875rem; }
 .viz-legend li { display: flex; align-items: center; gap: 8px; }
 
+/* Several charts, one below another. */
+.chart-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+
+/* The charts of the previous choice, while the new data loads. */
+.chart-stack[aria-busy="true"] { opacity: 0.5; }
+
 .viz-chart { position: relative; }
 .viz-chart svg { display: block; width: 100%; overflow: visible; }
 .viz-chart text { font-family: var(--font); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -283,6 +290,15 @@ legend { margin-bottom: var(--space-2); font-weight: 500; }
 .viz-tooltip-row { display: flex; align-items: center; gap: 8px; }
 .viz-tooltip-row strong { font-variant-numeric: tabular-nums; }
 .viz-tooltip-row span:last-child { color: var(--text-secondary); }
+
+/* Tooltip with a column per source and a row per forecast day (past-charts.ts). */
+.viz-tooltip-grid { border-collapse: collapse; font-size: 0.75rem; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.viz-tooltip-grid th { font-weight: 400; color: var(--text-secondary); text-align: left; white-space: nowrap; }
+.viz-tooltip-grid thead th { max-width: 6.5rem; white-space: normal; vertical-align: bottom; }
+.viz-tooltip-grid thead .viz-key { display: block; margin-bottom: 4px; }
+.viz-tooltip-grid th + th, .viz-tooltip-grid td + th, .viz-tooltip-grid td { padding-left: 12px; }
+.viz-tooltip-grid td { white-space: nowrap; }
+.viz-tooltip-grid td .viz-key { margin-right: 6px; vertical-align: middle; }
 
 .viz-table-wrap { max-height: 360px; overflow: auto; margin-top: var(--space-2); }
 .viz-table { font-variant-numeric: tabular-nums; font-size: 0.875rem; }

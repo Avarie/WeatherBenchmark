@@ -28,7 +28,7 @@ public class CurrentConditionsJob(
 
     // Retries stay within the hour, before the next scheduled reading.
     [AutomaticRetry(Attempts = 3, DelaysInSeconds = [60, 300, 900])]
-    [JobDisplayName("Current conditions: location {0}, {1}")]
+    [LocationJobDisplayName("Current conditions: {0}, {1}")]
     public async Task CollectAsync(int locationId, WeatherSource source, CancellationToken cancellationToken)
     {
         if (await PrepareCallAsync(locationId, source, cancellationToken) is not var (currentSource, location))

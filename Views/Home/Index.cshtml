@@ -132,6 +132,47 @@
     }
 </section>
 
+@* One chart per forecast day, stacked. Scripts/past-charts.ts loads the data and adds the charts. *@
+<section class="section" aria-labelledby="past-heading">
+    <h2 id="past-heading">Past forecasts and real weather</h2>
+    <p class="muted small">
+        The same forecast day is taken from every daily forecast: day 1 is the date the forecast was made,
+        day 2 the next date, and so on.
+        Black lines are the real weather as each source reported it at the time. These values come from
+        weather models, not from station measurements, so a source is partly compared with itself.
+    </p>
+    @* Shown by past-charts.ts once the data is loaded. *@
+    <div class="section__head" id="past-controls" hidden>
+        <div class="toggle-group" role="radiogroup" aria-label="Measure">
+            <input type="radio" name="past-metric" id="past-metric-temperature" value="temperature" checked>
+            <label for="past-metric-temperature">Temperature</label>
+            <input type="radio" name="past-metric" id="past-metric-wind" value="wind">
+            <label for="past-metric-wind">Wind</label>
+            <input type="radio" name="past-metric" id="past-metric-humidity" value="humidity">
+            <label for="past-metric-humidity">Humidity</label>
+        </div>
+        @* Values: months back, 0 for everything (HomeController.PastForecasts). *@
+        <div class="toggle-group" role="radiogroup" aria-label="Period">
+            <input type="radio" name="past-months" id="past-months-1" value="1" checked>
+            <label for="past-months-1">1 month</label>
+            <input type="radio" name="past-months" id="past-months-3" value="3">
+            <label for="past-months-3">3 months</label>
+            <input type="radio" name="past-months" id="past-months-all" value="0">
+            <label for="past-months-all">All</label>
+        </div>
+        <div class="toggle-group" role="radiogroup" aria-label="Charts">
+            <input type="radio" name="past-view" id="past-view-many" value="many" checked>
+            <label for="past-view-many">Separate charts</label>
+            <input type="radio" name="past-view" id="past-view-one" value="one">
+            <label for="past-view-one">One chart</label>
+        </div>
+    </div>
+    <div id="past-charts" class="chart-stack" data-url="@Url.Action("PastForecasts", "Home", new { locationId = Model.Location.Id })">
+        <p class="muted" role="status">Loading…</p>
+    </div>
+</section>
+
 @section Scripts {
     <script type="module" src="~/js/forecast-chart.js" asp-append-version="true"></script>
+    <script type="module" src="~/js/past-charts.js" asp-append-version="true"></script>
 }

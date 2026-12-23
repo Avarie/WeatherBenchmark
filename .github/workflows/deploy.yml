@@ -32,7 +32,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x' # change if your WeatherBenchmark.csproj targets .NET 8.0 or 9.0
+          dotnet-version: '10.0.x' # keep in step with TargetFramework in WeatherBenchmark.csproj
 
       - name: Restore tools and npm packages
         run: |

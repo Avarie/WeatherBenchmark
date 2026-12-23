@@ -60,6 +60,7 @@ builder.Services.AddSingleton<IApiKeyProvider, ApiKeyProvider>();
 builder.Services.AddSingleton<SourceCatalog>();
 builder.Services.AddScoped<SettingsStore>();
 builder.Services.AddScoped<FrontPageSettings>();
+builder.Services.AddScoped<PastForecastQuery>();
 builder.Services.AddScoped<ApiCallCounter>();
 builder.Services.AddSingleton<GeocodingClient>();
 

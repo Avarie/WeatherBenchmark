@@ -29,7 +29,7 @@ public class ForecastJob(
 
     // Retries over about 3 hours; each record keeps the time it was actually fetched.
     [AutomaticRetry(Attempts = 5, DelaysInSeconds = [300, 900, 1800, 3600, 3600])]
-    [JobDisplayName("Forecast: location {0}, {1}")]
+    [LocationJobDisplayName("Forecast: {0}, {1}")]
     public async Task CollectAsync(int locationId, WeatherSource source, CancellationToken cancellationToken)
     {
         if (await PrepareCallAsync(locationId, source, cancellationToken) is not var (forecastSource, location))

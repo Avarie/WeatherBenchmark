@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -8,7 +9,7 @@ using WeatherBenchmark.Services;
 
 namespace WeatherBenchmark.Controllers;
 
-public class HomeController(WeatherBenchmarkDbContext db, SourceCatalog sources, FrontPageSettings frontPage) : Controller
+public class HomeController(WeatherBenchmarkDbContext db, SourceCatalog sources, FrontPageSettings frontPage, PastForecastQuery pastForecasts) : Controller
 {
     public async Task<IActionResult> Index(int? locationId, CancellationToken cancellationToken)
     {
@@ -51,6 +52,23 @@ public class HomeController(WeatherBenchmarkDbContext db, SourceCatalog sources,
                 Series = await GetLatestForecastsAsync(location.Id, cancellationToken),
             },
         });
+    }
+
+    /// <summary>
+    /// Data for the past-forecast charts (PastForecastData, JSON). Loaded by the front page after it is shown,
+    /// because a month of it is large. <paramref name="months"/>: how far back; 0 for everything stored.
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> PastForecasts(
+        int locationId, [Range(0, 120)] int months = 1, CancellationToken cancellationToken = default)
+    {
+        if (!ModelState.IsValid)
+            return BadRequest();
+
+        var location = await db.Locations.AsNoTracking()
+            .SingleOrDefaultAsync(l => l.Id == locationId && l.IsActive, cancellationToken);
+
+        return location is null ? NotFound() : Json(await pastForecasts.GetAsync(location, months == 0 ? null : months, cancellationToken));
     }
 
     /// <summary>For each source, every hour of the most recent forecast it delivered.</summary>
